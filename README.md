@@ -22,6 +22,8 @@ tinydtls supports multiple platforms, including both Real-time
 and general-purpose Operating Systems. Below you find build instructions for
 all supported environments.
 
+**Note:** for POSIX the project builds also for "deprecated" old variants, but those builds comes with weak random function and are intended to be used only for local tests!
+
 ## POSIX-oriented Operating Systems
 
 When using the code from the git
