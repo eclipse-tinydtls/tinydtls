@@ -1,6 +1,6 @@
 /*******************************************************************************
  *
- * Copyright (c) 2011-2022 Olaf Bergmann (TZI) and others.
+ * Copyright (c) 2011-2026 Olaf Bergmann (TZI) and others.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * and Eclipse Distribution License v. 1.0 which accompanies this distribution.
@@ -19,10 +19,14 @@
 #include "dtls_prng.h"
 #include <string.h>
 
+/**
+ * Fills \p buf with \p len random bytes. This is the default
+ * implementation for dtls_prng().  You might want to change dtls_prng() to use
+ * a better PRNG on your specific platform.
+ */
 int
 dtls_prng(unsigned char *buf, size_t len) {
   u32_t v = LWIP_RAND();
-  size_t k_len = len;
 
   while (len > sizeof(v)) {
     memcpy(buf, &v, sizeof(v));
@@ -32,11 +36,10 @@ dtls_prng(unsigned char *buf, size_t len) {
   }
 
   memcpy(buf, &v, len);
-  return k_len;
+  return 1;
 }
 
 void
 dtls_prng_init(unsigned seed) {
   (void) seed;
 }
-

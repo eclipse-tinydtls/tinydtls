@@ -1,12 +1,12 @@
 /*******************************************************************************
  *
- * Copyright (c) 2011-2019 Olaf Bergmann (TZI) and others.
+ * Copyright (c) 2011-2026 Olaf Bergmann (TZI) and others.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * and Eclipse Distribution License v. 1.0 which accompanies this distribution.
  *
  * The Eclipse Public License is available at http://www.eclipse.org/legal/epl-v10.html
- * and the Eclipse Distribution License is available at 
+ * and the Eclipse Distribution License is available at
  * http://www.eclipse.org/org/documents/edl-v10.php.
  *
  * Contributors:
@@ -16,7 +16,7 @@
  *
  *******************************************************************************/
 
-/** 
+/**
  * @file dtls_prng.h
  * @brief Pseudo Random Numbers
  */
@@ -27,20 +27,20 @@
 #include "tinydtls.h"
 #include <stdlib.h>
 
-/** 
+/**
  * @defgroup prng Pseudo Random Numbers
  * @{
  */
 
 /**
  * Fills \p buf with \p len random bytes. This is the default
- * implementation for prng().  You might want to change prng() to use
- * a better PRNG on your specific platform.
+ * implementation for dtls_prng().  You might want to change dtls_prng()
+ * to use a better PRNG on your specific platform.
  *
- * @param buf The buffer to fill
- * @param len the length of the buffer to fill
+ * @param buf The buffer to fill.
+ * @param len the length of the buffer to fill.
  *
- * @return 1 buffer filled
+ * @return 1 buffer filled, else 0 on error.
  */
 int dtls_prng(unsigned char *buf, size_t len);
 

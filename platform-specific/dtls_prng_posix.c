@@ -1,6 +1,6 @@
 /*******************************************************************************
  *
- * Copyright (c) 2011-2020 Olaf Bergmann (TZI) and others.
+ * Copyright (c) 2011-2026 Olaf Bergmann (TZI) and others.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * and Eclipse Distribution License v. 1.0 which accompanies this distribution.
@@ -36,15 +36,15 @@
 
 /**
  * Fills @p buf with @p len random bytes. This is the default
- * implementation for prng().  You might want to change prng() to use
+ * implementation for dtls_prng().  You might want to change dtls_prng() to use
  * a better PRNG on your specific platform.
  */
 int
 dtls_prng(unsigned char *buf, size_t len) {
 #ifdef HAVE_GETRANDOM
-  return getrandom(buf, len, 0);
+  return getrandom(buf, len, 0) > 0 ? 1 : 0;
 #elif HAVE_GETENTROPY
-  return getentropy(buf, len) == 0 ? len : 0;
+  return getentropy(buf, len) == 0 ? 1 : 0;
 #elif defined(HAVE_RANDOM)
   static int reported = 0;
 
@@ -72,14 +72,13 @@ dtls_prng(unsigned char *buf, size_t len) {
       }
     }
   }
-  return len;
+  return 1;
 #else /*!HAVE_GETRANDOM && !HAVE_GETENTROPY && !HAVE_RANDOM */
-  #error "CVE-2021-34430: using rand() for crypto randoms is not secure!"
-  #error "Please update your C-library and rerun the auto-configuration."
-  size_t klen = len;
+#error "CVE-2021-34430: using rand() for crypto randoms is not secure!"
+#error "Please update your C-library and rerun the auto-configuration."
   while (len--)
     *buf++ = rand() & 0xFF;
-  return klen;
+  return 1;
 #endif /* !HAVE_GETRANDOM && !HAVE_GETENTROPY && !HAVE_RANDOM */
 }
 

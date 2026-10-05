@@ -1,6 +1,6 @@
 /*******************************************************************************
  *
- * Copyright (c) 2011-2019 Olaf Bergmann (TZI) and others.
+ * Copyright (c) 2011-2026 Olaf Bergmann (TZI) and others.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * and Eclipse Distribution License v. 1.0 which accompanies this distribution.
@@ -24,14 +24,14 @@
 #include "random.h"
 
 int
-dtls_prng(unsigned char *buf, size_t len)
-{
+dtls_prng(unsigned char *buf, size_t len) {
 #ifdef HAVE_PRNG
+  /* contiki_prng_impl() must return 0 on failure, else 1. */
   return contiki_prng_impl(buf, len);
 #else /* ! HAVE_PRNG */
   /**
    * Fills \p buf with \p len random bytes. This is the default
-   * implementation for prng().  You might want to change prng() to use
+   * implementation for dtls_prng().  You might want to change dtls_prng() to use
    * a better PRNG on your specific platform.
    */
   unsigned short v = random_rand();
@@ -43,18 +43,16 @@ dtls_prng(unsigned char *buf, size_t len)
   }
 
   memcpy(buf, &v, len);
-  return len;
+  return 1;
 }
 #endif /* ! HAVE_PRNG */
 
 void
-dtls_prng_init(unsigned seed)
-{
- /* random_init() messes with the radio interface of the CC2538 and
-  * therefore must not be called after the radio has been
-  * initialized. */
+dtls_prng_init(unsigned seed) {
+  /* random_init() messes with the radio interface of the CC2538 and
+   * therefore must not be called after the radio has been
+   * initialized. */
 #ifndef CONTIKI_TARGET_CC2538DK
   random_init(seed);
 #endif
 }
-
