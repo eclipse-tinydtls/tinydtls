@@ -28,14 +28,17 @@
 #include "tinydtls.h"
 #include "dtls_prng.h"
 
+/**
+ * Fills \p buf with \p len random bytes. This is the default
+ * implementation for dtls_prng().  You might want to change dtls_prng() to use
+ * a better PRNG on your specific platform.
+ */
 int
 dtls_prng(unsigned char *buf, size_t len) {
-  sys_csrand_get(buf, len);
-  return len;
+  return sys_csrand_get(buf, len) == 0 ? 1 : 0;
 }
 
 void
 dtls_prng_init(unsigned seed) {
   (void) seed;
 }
-
