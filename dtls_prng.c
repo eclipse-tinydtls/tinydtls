@@ -24,8 +24,8 @@
 #elif defined (ESPIDF_VERSION)
 #include "platform-specific/dtls_prng_espidf.c"
 
-#elif defined (RIOT_VERSION)
-#include "platform-specific/dtls_prng_riot.c"
+#elif defined (USE_PSA)
+#include "platform-specific/dtls_prng_psa.c"
 
 #elif defined (WITH_ZEPHYR)
 #include "platform-specific/dtls_prng_zephyr.c"
