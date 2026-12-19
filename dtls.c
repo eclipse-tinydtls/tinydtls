@@ -1228,10 +1228,12 @@ dtls_check_tls_extension(dtls_peer_t *peer,
                          uint8 *data, size_t data_length, int is_client_hello)
 {
   uint16_t i, j;
-  int ext_elliptic_curve = 0;
-  int ext_client_cert_type = 0;
-  int ext_server_cert_type = 0;
-  int ext_ec_point_formats = 0;
+  uint8_t ext_elliptic_curve = 0;
+  uint8_t ext_client_cert_type = 0;
+  uint8_t ext_server_cert_type = 0;
+  uint8_t ext_ec_point_formats = 0;
+  uint8_t ext_encrypt_then_mac = 0;
+  uint8_t ext_sig_hash_algo = 0;
   dtls_handshake_parameters_t *config = peer->handshake_params;
   const int ecdsa = is_key_exchange_ecdhe_ecdsa(config->cipher_index);
 
@@ -1271,11 +1273,19 @@ dtls_check_tls_extension(dtls_peer_t *peer,
 
     switch (i) {
       case TLS_EXT_ELLIPTIC_CURVES:
+        if (ext_elliptic_curve) {
+          dtls_info("Extension EC Curves already provided\n");
+          goto error;
+        }
         ext_elliptic_curve = 1;
         if (verify_ext_eliptic_curves(data, j))
           goto error;
         break;
       case TLS_EXT_CLIENT_CERTIFICATE_TYPE:
+        if (ext_client_cert_type) {
+          dtls_info("Extension Client Cert. Type already provided\n");
+          goto error;
+        }
         ext_client_cert_type = 1;
         if (is_client_hello) {
           if (verify_ext_cert_type(data, j))
@@ -1286,6 +1296,10 @@ dtls_check_tls_extension(dtls_peer_t *peer,
         }
         break;
       case TLS_EXT_SERVER_CERTIFICATE_TYPE:
+        if (ext_server_cert_type) {
+          dtls_info("Extension Server Cert. Type already provided\n");
+          goto error;
+        }
         ext_server_cert_type = 1;
         if (is_client_hello) {
           if (verify_ext_cert_type(data, j))
@@ -1296,24 +1310,54 @@ dtls_check_tls_extension(dtls_peer_t *peer,
         }
         break;
       case TLS_EXT_EC_POINT_FORMATS:
+        if (ext_ec_point_formats) {
+          dtls_info("Extension EC Point Format already provided\n");
+          goto error;
+        }
         ext_ec_point_formats = 1;
         if (verify_ext_ec_point_formats(data, j))
           goto error;
         break;
       case TLS_EXT_ENCRYPT_THEN_MAC:
+        if (ext_encrypt_then_mac) {
+          dtls_info("Extension Encrypt Then Mac already provided\n");
+          goto error;
+        }
+        if (j) {
+          dtls_info("Extension Encrypt Then Mac must be empty\n");
+          goto error;
+        }
         /* As only AEAD cipher suites are currently available, this
          * extension can be skipped.
          */
+        ext_encrypt_then_mac = 1;
         dtls_info("skipped encrypt-then-mac extension\n");
         break;
       case TLS_EXT_EXTENDED_MASTER_SECRET:
-          config->extended_master_secret = 1;
+        if (config->extended_master_secret) {
+          dtls_info("Extension Extended Main Secret already provided\n");
+          goto error;
+        }
+        if (j) {
+          dtls_info("Extension Extended Main Secret must be empty\n");
+          goto error;
+        }
+        config->extended_master_secret = 1;
         break;
       case TLS_EXT_SIG_HASH_ALGO:
+        if (ext_sig_hash_algo) {
+          dtls_info("Extension Signature and Hash Algorithm already provided\n");
+          goto error;
+        }
+        ext_sig_hash_algo = 1;
         if (verify_ext_sig_hash_algo(data, j))
           goto error;
         break;
       case TLS_EXT_RENEGOTIATION_INFO:
+        if (config->renegotiation_info) {
+          dtls_info("Extension Renegotiation Info already provided\n");
+          goto error;
+        }
         /* RFC 5746, minimal version, only empty info is supported */
         if (j == 1 && *data == 0) {
           config->renegotiation_info = 1;
