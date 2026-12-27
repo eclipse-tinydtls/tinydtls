@@ -4943,35 +4943,47 @@ dtls_connect_peer(dtls_context_t *ctx, dtls_peer_t *peer) {
 
   previous_peer = dtls_get_peer(ctx, &peer->session);
   /* check if the same peer is already in our list */
-  if (previous_peer) {
-    if (previous_peer->role == DTLS_SERVER) {
+  if (previous_peer == peer) {
+    dtls_stop_retransmission(ctx, peer);
+    dtls_peer_reset(peer);
+  } else {
+    if (previous_peer) {
+      if (previous_peer->role == DTLS_SERVER) {
         dtls_debug("found peer in server role, exchange role to client\n");
-    } else {
-        dtls_debug("found peer in client role\n");
+      } else {
+          dtls_debug("found peer in client role\n");
+      }
+      /* no close_notify, otherwise the other peer may respond. */
+      dtls_destroy_peer(ctx, previous_peer, 0);
     }
-    /* no close_notify, otherwise the other peer may respond. */
-    dtls_destroy_peer(ctx, previous_peer, 0);
-  }
+    /* set local peer role to client, remote is server */
+    peer->role = DTLS_CLIENT;
 
-  /* set local peer role to client, remote is server */
-  peer->role = DTLS_CLIENT;
-
-  if (dtls_add_peer(ctx, peer) < 0) {
-    dtls_alert("cannot add peer\n");
-    return -1;
+    if (dtls_add_peer(ctx, peer) < 0) {
+      dtls_alert("cannot add peer\n");
+      return -1;
+    }
   }
 
   /* send ClientHello with empty Cookie */
   peer->handshake_params = dtls_handshake_new();
-      if (!peer->handshake_params)
-        return -1;
+  if (!peer->handshake_params) {
+    if (previous_peer != peer) {
+      DEL_PEER(ctx->peers, peer);
+    }
+    return -1;
+  }
 
   peer->handshake_params->hs_state.mseq_r = 0;
   peer->handshake_params->hs_state.mseq_s = 0;
   res = dtls_send_client_hello(ctx, peer, NULL, 0);
-  if (res < 0)
+  if (res < 0) {
     dtls_warn("cannot send ClientHello\n");
-  else
+    if (previous_peer != peer) {
+      dtls_stop_retransmission(ctx, peer);
+      DEL_PEER(ctx->peers, peer);
+    }
+  } else
     peer->state = DTLS_STATE_CLIENTHELLO;
 
   return res;
@@ -4980,16 +4992,18 @@ dtls_connect_peer(dtls_context_t *ctx, dtls_peer_t *peer) {
 int
 dtls_connect(dtls_context_t *ctx, const session_t *dst) {
   dtls_peer_t *peer;
+  dtls_peer_t *new_peer = NULL;
   int res;
 
   peer = dtls_get_peer(ctx, dst);
 
-  if (!peer)
-    peer = dtls_new_peer(dst);
-
   if (!peer) {
-    dtls_crit("cannot create new peer\n");
-    return -1;
+    peer = dtls_new_peer(dst);
+    if (!peer) {
+      dtls_crit("cannot create new peer\n");
+      return -1;
+    }
+    new_peer = peer;
   }
 
   res = dtls_connect_peer(ctx, peer);
@@ -4998,6 +5012,8 @@ dtls_connect(dtls_context_t *ctx, const session_t *dst) {
    * re-negotiation. */
   if (res > 0) {
     CALL(ctx, event, &peer->session, 0, DTLS_EVENT_CONNECT);
+  } else if (res < 0 && new_peer) {
+    dtls_free_peer(new_peer);
   }
 
   return res;
