@@ -158,4 +158,3 @@ GITIGNOREDS:= core \*~ \*.[oa] \*.gz \*.cap \*.pcap Makefile \
 
 .gitignore:
 	echo $(GITIGNOREDS) | sed 's/ /\n/g' > $@
-

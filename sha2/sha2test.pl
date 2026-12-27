@@ -355,4 +355,3 @@ print "----------------------------------------------\n";
 $pass = $tests - $errors;
 print "TOTAL:          ".substr("           $tests", -12)."\t".substr("     $pass", -6)."\t".substr("     $errors", -6)."\n\n";
 print "NO ERRORS!  ALL TESTS WERE SUCCESSFUL!\n\n" if (!$errors);
-

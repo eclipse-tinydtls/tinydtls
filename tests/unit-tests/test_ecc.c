@@ -239,4 +239,3 @@ t_init_ecc_tests(void) {
 
   return suite;
 }
-

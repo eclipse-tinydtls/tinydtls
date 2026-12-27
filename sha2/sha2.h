@@ -223,4 +223,3 @@ char* dtls_sha512_data();
 #endif /* __cplusplus */
 
 #endif /* __SHA2_H__ */
-

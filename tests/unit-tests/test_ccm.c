@@ -212,4 +212,3 @@ t_init_ccm_tests(void) {
 
   return suite;
 }
-
