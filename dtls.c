@@ -4835,9 +4835,14 @@ dtls_handle_message(dtls_context_t *ctx,
 
       err = handle_handshake(ctx, peer, data, data_length);
       if (err < 0) {
-        dtls_warn("error 0x%04x handling handshake packet of type: %s (%i),"
-                  " state %d\n", -err, dtls_handshake_type_to_name(data[0]),
-                  data[0], peer->state);
+        if (data_length > 0) {
+          dtls_warn("error 0x%04x handling handshake packet of type: %s (%i),"
+                    " state %d\n", -err, dtls_handshake_type_to_name(data[0]),
+                    data[0], peer->state);
+        } else {
+            dtls_warn("error handling empty handshake packet: state %d\n",
+                      peer->state);
+        }
         dtls_alert_send_from_err(ctx, peer, err);
         return err;
       }
