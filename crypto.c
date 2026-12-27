@@ -185,10 +185,7 @@ dtls_security_parameters_t *dtls_security_new(void)
     return NULL;
   }
 
-  memset(security, 0, sizeof(*security));
-
-  security->cipher_index = DTLS_CIPHER_INDEX_NULL;
-  security->compression = TLS_COMPRESSION_NULL;
+  dtls_security_reset(security);
 
   return security;
 }
@@ -199,6 +196,16 @@ void dtls_security_free(dtls_security_parameters_t *security)
     return;
 
   dtls_security_dealloc(security);
+}
+
+void dtls_security_reset(dtls_security_parameters_t *security)
+{
+  if (!security)
+    return;
+
+  memset(security, 0, sizeof(*security));
+  security->cipher_index = DTLS_CIPHER_INDEX_NULL;
+  security->compression = TLS_COMPRESSION_NULL;
 }
 
 size_t
