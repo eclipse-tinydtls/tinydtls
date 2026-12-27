@@ -5088,6 +5088,12 @@ return_unlock:
       return;
   }
 
+  if (node->type == DTLS_CT_HANDSHAKE) {
+    uint8_t msg[] = { DTLS_ALERT_LEVEL_FATAL, DTLS_ALERT_HANDSHAKE_FAILURE };
+    dtls_debug("** handshake times out\n");
+    handle_alert(context, node->peer, NULL, msg, sizeof(msg));
+  }
+
   /* no more retransmissions, remove node from system */
 
   dtls_debug("** removed transaction\n");
