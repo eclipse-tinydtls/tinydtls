@@ -4557,13 +4557,19 @@ handle_ccs(dtls_context_t *ctx, dtls_peer_t *peer,
 static int
 handle_alert(dtls_context_t *ctx, dtls_peer_t *peer,
 	     uint8 *record_header, uint8 *data, size_t data_length) {
-  int free_peer = 0;		/* indicates whether to free peer */
   int close_notify = 0;
   (void)record_header;
 
   assert(peer);
 
   if (data_length != 2)
+    return dtls_alert_fatal_create(DTLS_ALERT_DECODE_ERROR);
+
+  if (data[0] != DTLS_ALERT_LEVEL_FATAL && data[0] != DTLS_ALERT_LEVEL_WARNING)
+    return dtls_alert_fatal_create(DTLS_ALERT_DECODE_ERROR);
+
+  close_notify = data[1] == DTLS_ALERT_CLOSE_NOTIFY;
+  if (data[0] == DTLS_ALERT_LEVEL_WARNING && !close_notify)
     return dtls_alert_fatal_create(DTLS_ALERT_DECODE_ERROR);
 
   dtls_info("** Alert: level %d, description %d\n", data[0], data[1]);
@@ -4574,24 +4580,18 @@ handle_alert(dtls_context_t *ctx, dtls_peer_t *peer,
    * invoked with the still existing peer object. Finally, the storage
    * used by peer is released.
    */
-  close_notify = data[1] == DTLS_ALERT_CLOSE_NOTIFY;
-  if (data[0] == DTLS_ALERT_LEVEL_FATAL || close_notify) {
-    if (close_notify)
-      dtls_info("invalidate peer (Close Notify)\n");
-    else
-      dtls_alert("%d invalidate peer\n", data[1]);
+  if (close_notify)
+    dtls_info("invalidate peer (Close Notify)\n");
+  else
+    dtls_alert("%d invalidate peer\n", data[1]);
 
 #ifdef WITH_CONTIKI
 #ifndef NDEBUG
-    PRINTF("removed peer [");
-    PRINT6ADDR(&peer->session.addr);
-    PRINTF("]:%d\n", uip_ntohs(peer->session.port));
+  PRINTF("removed peer [");
+  PRINT6ADDR(&peer->session.addr);
+  PRINTF("]:%d\n", uip_ntohs(peer->session.port));
 #endif
 #endif /* WITH_CONTIKI */
-
-    free_peer = 1;
-
-  }
 
   (void)CALL(ctx, event, &peer->session,
 	     (dtls_alert_level_t)data[0], (unsigned short)data[1]);
@@ -4599,18 +4599,16 @@ handle_alert(dtls_context_t *ctx, dtls_peer_t *peer,
     /* If state is DTLS_STATE_CLOSING, we have already sent a
      * close_notify so, do not send that again. */
     if (peer->state != DTLS_STATE_CLOSING) {
+      uint8_t msg[] = { DTLS_ALERT_LEVEL_WARNING, DTLS_ALERT_CLOSE_NOTIFY };
       peer->state = DTLS_STATE_CLOSING;
-      dtls_send_alert(ctx, peer, DTLS_ALERT_LEVEL_WARNING,
-                      DTLS_ALERT_CLOSE_NOTIFY);
+      dtls_send(ctx, peer, DTLS_CT_ALERT, msg, sizeof(msg));
     } else
       peer->state = DTLS_STATE_CLOSED;
   }
 
-  if (free_peer) {
-    dtls_destroy_peer(ctx, peer, DTLS_DESTROY_CLOSE);
-  }
+  dtls_destroy_peer(ctx, peer, 0);
 
-  return free_peer;
+  return 1;
 }
 
 static int dtls_alert_send_from_err(dtls_context_t *ctx, dtls_peer_t *peer, int err)
@@ -4819,15 +4817,12 @@ dtls_handle_message(dtls_context_t *ctx,
         /* Alert could not be decoded, ignore it */
         dtls_info("** drop alert, decode error.\n");
         return err;
-      }
-      if (err == 1) {
+      } else {
         if (data[1] == DTLS_ALERT_CLOSE_NOTIFY)
           dtls_info("received close_notify alert, peer has been invalidated\n");
         else
           dtls_warn("received fatal alert, peer has been invalidated\n");
         return 0;
-      } else {
-        dtls_stop_retransmission(ctx, peer);
       }
       break;
 
