@@ -85,24 +85,42 @@ jobs:
 
     steps:
     - uses: actions/checkout@v6
+    - name: setup
+      run: |
+        sudo apt-get update && sudo apt-get install -y libcunit1-dev valgrind
     - name: Build tinydtls
       run: |
         cmake -E make_directory build_test
         cd build_test
         cmake -DWARNING_TO_ERROR=ON -Dmake_tests=ON ..
         cmake --build .
+    - name: tests
+      run: |
+        cd build_test
+        valgrind --track-origins=yes --leak-check=yes --show-reachable=yes --error-exitcode=123 --quiet tests/testdriver
+        valgrind --track-origins=yes --leak-check=yes --show-reachable=yes --error-exitcode=123 --quiet tests/ccm-test
+
   build-macos-cmake:
     name: Build for macOS using CMake
     runs-on: macos-latest
 
     steps:
     - uses: actions/checkout@v6
+    - name: setup
+      run: |
+        brew install cunit
+        brew --prefix cunit
     - name: Build tinydtls
       run: |
         cmake -E make_directory build_test
         cd build_test
         cmake -DWARNING_TO_ERROR=ON -Dmake_tests=ON ..
         cmake --build .
+    - name: tests
+      run: |
+        cd build_test
+        tests//testdriver
+        tests/ccm-test
 
   build-windows-unix:
     name: Build for Windows using CMake + Unix Makefiles
@@ -156,13 +174,12 @@ jobs:
         with:
           msystem: ${{matrix.OS}}
           update: true
-          install: git mingw-w64-${{env.MINGW_VARIANT}}-gcc mingw-w64-${{env.MINGW_VARIANT}}-cmake mingw-w64-${{env.MINGW_VARIANT}}-openssl
+          install: git mingw-w64-${{env.MINGW_VARIANT}}-gcc mingw-w64-${{env.MINGW_VARIANT}}-cmake mingw-w64-${{env.MINGW_VARIANT}}-openssl  mingw-w64-${{env.MINGW_VARIANT}}-cunit
       - name: MinGW ${{matrix.OS}} build
         run: |
           echo 'Running in MSYS2 ${{matrix.OS}}!'
           cmake -E remove_directory build_test
           cmake -E make_directory build_test
           cd build_test
-          cmake .. -DWARNING_TO_ERROR=ON
+          cmake .. -DWARNING_TO_ERROR=ON -Dmake_tests=ON
           cmake --build .
-          cmake --build . -- install
