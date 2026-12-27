@@ -2199,6 +2199,19 @@ return_unlock:
   return res <= 0 ? res : (int)(overall_len - (len - (unsigned int)res));
 }
 
+/**
+ * Sends alert.
+ *
+ * On "Close Notify" alert, try to keep peer for receiving the
+ * "Close Notify" response.
+ *
+ * @param ctx             The DTLS context in effect.
+ * @param peer            The remote party where the packet is sent.
+ * @param level           The alert level.
+ * @param description     The alert description.
+ * @return Less than zero in case of an error, @c 0, if the peer was destroyed,
+ *   @c 1 if the peer is kept for the "Close Notify" response.
+ */
 static int
 dtls_send_alert(dtls_context_t *ctx, dtls_peer_t *peer, dtls_alert_level_t level,
 		dtls_alert_t description) {
@@ -2243,12 +2256,13 @@ dtls_send_alert(dtls_context_t *ctx, dtls_peer_t *peer, dtls_alert_level_t level
       dtls_warn("cannot add alert, retransmit buffer full\n");
     }
   }
-  if (!n) {
+  if (n) {
+    return 1;
+  } else {
     /* timeout not registered */
     handle_alert(ctx, peer, NULL, msg, sizeof(msg));
+    return 0;
   }
-
-  return 0;
 }
 
 int
@@ -2269,12 +2283,14 @@ dtls_close(dtls_context_t *ctx, const session_t *remote) {
 
 static void
 dtls_destroy_peer(dtls_context_t *ctx, dtls_peer_t *peer, int flags) {
+  dtls_stop_retransmission(ctx, peer);
   if ((flags & DTLS_DESTROY_CLOSE) &&
       (peer->state != DTLS_STATE_CLOSED) &&
       (peer->state != DTLS_STATE_CLOSING)) {
-    dtls_close(ctx, &peer->session);
+    uint8_t msg[] = { DTLS_ALERT_LEVEL_WARNING, DTLS_ALERT_CLOSE_NOTIFY };
+    peer->state = DTLS_STATE_CLOSING;
+    dtls_send(ctx, peer, DTLS_CT_ALERT, msg, sizeof(msg));
   }
-  dtls_stop_retransmission(ctx, peer);
   DEL_PEER(ctx->peers, peer);
   dtls_dsrv_log_addr(DTLS_LOG_DEBUG, "removed peer", &peer->session);
   dtls_free_peer(peer);
