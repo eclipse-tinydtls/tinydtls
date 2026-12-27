@@ -99,11 +99,13 @@ Tinydtls Coding style:
 
 * For better reading the indentation is set to 2 characters as spaces,
   this is depended on the often used nested functions like
-  'if-else'. Don't use TABs any there! Avoid trailing white spaces at
+  'if-else'. Don't use TABs any there! No trailing white spaces at
   the end of a line.
 
 * Single lines within the source code should not be longer than 72
   characters and must not be longer than 80.
+
+* No empty last line(s) in a file.
 
 * In the implementation (i.e., in files ending with '.c'), function
   identifiers start on the first column of a line. The function's
@@ -150,4 +152,3 @@ dtls_peer_t *dtls_get_peer(const dtls_context_t *context,
   let the library be backward compatible and mark the old function as
   @deprecated in the doxygen comment.  Please discuss needed changes
   on the mailing list.
-
