@@ -264,25 +264,23 @@ static inline void dtls_set_handler(dtls_context_t *ctx, dtls_handler_t *h) {
 
 /**
  * Establishes a DTLS channel with the specified remote peer @p dst.
- * This function returns @c 0 if that channel already exists, a value
- * greater than zero when a new ClientHello message was sent, and
- * a value less than zero on error.
+ * This function returns a value greater than zero when a new ClientHello
+ * message was sent, and a value less than zero on error.
  *
  * @param ctx    The DTLS context to use.
  * @param dst    The remote party to connect to.
- * @return A value less than zero on error, greater or equal otherwise.
+ * @return A value less than zero on error, greater otherwise.
  */
 int dtls_connect(dtls_context_t *ctx, const session_t *dst);
 
 /**
  * Establishes a DTLS channel with the specified remote peer.
- * This function returns @c 0 if that channel already exists and a renegotiate
- * was initiated, a value greater than zero when a new ClientHello message was
- * sent, and a value less than zero on error.
+ * This function returns a value greater than zero when a new ClientHello
+ * message was sent, and a value less than zero on error.
  *
  * @param ctx    The DTLS context to use.
  * @param peer   The peer object that describes the session.
- * @return A value less than zero on error, greater or equal otherwise.
+ * @return A value less than zero on error, greater otherwise.
  */
 int dtls_connect_peer(dtls_context_t *ctx, dtls_peer_t *peer);
 

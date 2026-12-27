@@ -152,6 +152,15 @@ dtls_peer_t *dtls_new_peer(const session_t *session);
 /** Releases the storage allocated to @p peer. */
 void dtls_free_peer(dtls_peer_t *peer);
 
+/**
+ * Reset a peer. The current configuration
+ * is initialized with the cipher suite TLS_NULL_WITH_NULL_NULL (i.e.
+ * no security at all).
+ *
+ * @param peer  The remote peer to reset.
+ */
+void dtls_peer_reset(dtls_peer_t *peer);
+
 /** Returns the current state of @p peer. */
 static inline dtls_state_t dtls_peer_state(const dtls_peer_t *peer) {
   return peer->state;
