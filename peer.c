@@ -107,3 +107,16 @@ dtls_new_peer(const session_t *session) {
 
   return peer;
 }
+
+void
+dtls_peer_reset(dtls_peer_t *peer) {
+  peer->role = DTLS_CLIENT;
+  peer->state = DTLS_STATE_INIT;
+  peer->timeout = 0;
+  peer->next_pending = NULL;
+  dtls_security_reset(peer->security_params[0]);
+  dtls_security_free(peer->security_params[1]);
+  peer->security_params[1] = NULL;
+  dtls_handshake_free(peer->handshake_params);
+  peer->handshake_params = NULL;
+}
