@@ -474,6 +474,8 @@ void dtls_handshake_free(dtls_handshake_parameters_t *handshake);
 dtls_security_parameters_t *dtls_security_new(void);
 
 void dtls_security_free(dtls_security_parameters_t *security);
+void dtls_security_reset(dtls_security_parameters_t *security);
+
 void crypto_init(void);
 
 #endif /* _DTLS_CRYPTO_H_ */
