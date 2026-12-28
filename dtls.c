@@ -4030,7 +4030,7 @@ handle_handshake_msg(dtls_context_t *ctx, dtls_peer_t *peer, uint8 *data, size_t
     if (is_key_exchange_ecdhe_ecdsa(peer->handshake_params->cipher_index))
       peer->state = DTLS_STATE_WAIT_SERVERCERTIFICATE;
     else {
-      peer->optional_handshake_message = DTLS_HT_SERVER_KEY_EXCHANGE;
+      peer->handshake_params->optional_handshake_message = DTLS_HT_SERVER_KEY_EXCHANGE;
       peer->state = DTLS_STATE_WAIT_SERVERHELLODONE;
     }
     /* update_hs_hash(peer, data, data_length); */
@@ -4070,17 +4070,17 @@ handle_handshake_msg(dtls_context_t *ctx, dtls_peer_t *peer, uint8 *data, size_t
       if (state != DTLS_STATE_WAIT_SERVERKEYEXCHANGE) {
         return dtls_alert_fatal_create(DTLS_ALERT_UNEXPECTED_MESSAGE);
       }
-      peer->optional_handshake_message = DTLS_HT_CERTIFICATE_REQUEST;
+      peer->handshake_params->optional_handshake_message = DTLS_HT_CERTIFICATE_REQUEST;
       err = check_server_key_exchange_ecdsa(ctx, peer, data, data_length);
     }
 #endif /* DTLS_ECC */
 #ifdef DTLS_PSK
     if (key_exchange_algorithm == DTLS_KEY_EXCHANGE_PSK) {
       if (state != DTLS_STATE_WAIT_SERVERHELLODONE ||
-          peer->optional_handshake_message != DTLS_HT_SERVER_KEY_EXCHANGE) {
+          peer->handshake_params->optional_handshake_message != DTLS_HT_SERVER_KEY_EXCHANGE) {
         return dtls_alert_fatal_create(DTLS_ALERT_UNEXPECTED_MESSAGE);
       }
-      peer->optional_handshake_message = DTLS_HT_NO_OPTIONAL_MESSAGE;
+      peer->handshake_params->optional_handshake_message = DTLS_HT_NO_OPTIONAL_MESSAGE;
       err = check_server_key_exchange_psk(ctx, peer, data, data_length);
     }
 #endif /* DTLS_PSK */
@@ -4114,11 +4114,11 @@ handle_handshake_msg(dtls_context_t *ctx, dtls_peer_t *peer, uint8 *data, size_t
   case DTLS_HT_CERTIFICATE_REQUEST:
 
     if (state != DTLS_STATE_WAIT_SERVERHELLODONE ||
-        peer->optional_handshake_message != DTLS_HT_CERTIFICATE_REQUEST ||
+        peer->handshake_params->optional_handshake_message != DTLS_HT_CERTIFICATE_REQUEST ||
         key_exchange_algorithm != DTLS_KEY_EXCHANGE_ECDHE_ECDSA) {
       return dtls_alert_fatal_create(DTLS_ALERT_UNEXPECTED_MESSAGE);
     }
-    peer->optional_handshake_message = DTLS_HT_NO_OPTIONAL_MESSAGE;
+    peer->handshake_params->optional_handshake_message = DTLS_HT_NO_OPTIONAL_MESSAGE;
     err = check_certificate_request(ctx, peer, data, data_length);
     if (err < 0) {
       dtls_warn("error in check_certificate_request err: %i\n", err);
