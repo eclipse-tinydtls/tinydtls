@@ -4365,6 +4365,7 @@ handle_0_verified_client_hello(dtls_context_t *ctx,
   }
 
   peer->handshake_params->hs_state.mseq_r++;
+  CALL(ctx, event, &peer->session, 0, DTLS_EVENT_CONNECT);
 
   return err;
 }

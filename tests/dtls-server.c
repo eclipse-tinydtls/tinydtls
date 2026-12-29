@@ -334,11 +334,47 @@ usage(const char *program, const char *version) {
          DEFAULT_PORT);
 }
 
+static
+int handle_event(struct dtls_context_t *ctx, session_t *session,
+                 dtls_alert_level_t level, unsigned short code) {
+  (void) ctx;
+  char buf[32] = {0};
+  log_t log_level = dtls_get_log_level();
+  switch(level) {
+    case DTLS_ALERT_LEVEL_FATAL :
+      snprintf(buf, sizeof(buf), "Alert: FATAL %u", code);
+      break;
+    case DTLS_ALERT_LEVEL_WARNING :
+      if (DTLS_ALERT_CLOSE_NOTIFY == code) {
+        snprintf(buf, sizeof(buf), "Alert: CLOSE_NOTIY");
+      } else {
+        snprintf(buf, sizeof(buf), "Alert: WARNING %u", code);
+      }
+      break;
+    default:
+      switch(code) {
+        case DTLS_EVENT_CONNECT:
+          snprintf(buf, sizeof(buf), "Event: connecting");
+          break;
+        case DTLS_EVENT_CONNECTED:
+          snprintf(buf, sizeof(buf), "Event: connected");
+          break;
+        default:
+          snprintf(buf, sizeof(buf), "Event: %u", code);
+          break;
+        }
+  }
+  dtls_set_log_level(DTLS_LOG_NOTICE);
+  dtls_dsrv_log_addr(DTLS_LOG_NOTICE, buf, session);
+  dtls_set_log_level(log_level);
+  return 0;
+}
+
 static dtls_handler_t cb = {
   .write = send_to_peer,
   .read  = read_from_peer,
   .get_user_parameters = get_user_parameters,
-  .event = NULL,
+  .event = handle_event,
 #ifdef DTLS_PSK
   .get_psk_info = get_psk_info,
 #endif /* DTLS_PSK */

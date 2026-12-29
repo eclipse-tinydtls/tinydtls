@@ -92,7 +92,6 @@ typedef struct {
 static dtls_str output_file = { 0, NULL }; /* output file name */
 
 static dtls_context_t *dtls_context = NULL;
-static dtls_context_t *orig_dtls_context = NULL;
 
 static const dtls_cipher_t* ciphers = NULL;
 static unsigned int force_extended_master_secret = 0;
@@ -420,11 +419,48 @@ usage( const char *program, const char *version) {
           DEFAULT_PORT);
 }
 
+static
+int handle_event(struct dtls_context_t *ctx, session_t *session,
+                 dtls_alert_level_t level, unsigned short code) {
+  (void) ctx;
+  char buf[32] = {0};
+  log_t log_level = dtls_get_log_level();
+  switch(level) {
+    case DTLS_ALERT_LEVEL_FATAL :
+      snprintf(buf, sizeof(buf), "Alert: FATAL %u", code);
+      break;
+    case DTLS_ALERT_LEVEL_WARNING :
+      if (DTLS_ALERT_CLOSE_NOTIFY == code) {
+        snprintf(buf, sizeof(buf), "Alert: CLOSE_NOTIY");
+      } else {
+        snprintf(buf, sizeof(buf), "Alert: WARNING %u", code);
+      }
+      break;
+    default:
+      switch(code) {
+        case DTLS_EVENT_CONNECT:
+          snprintf(buf, sizeof(buf), "Event: connecting");
+          break;
+        case DTLS_EVENT_CONNECTED:
+          snprintf(buf, sizeof(buf), "Event: connected");
+          break;
+        default:
+          snprintf(buf, sizeof(buf), "Event: %u", code);
+          break;
+        }
+      break;
+  }
+  dtls_set_log_level(DTLS_LOG_NOTICE);
+  dtls_dsrv_log_addr(DTLS_LOG_NOTICE, buf, session);
+  dtls_set_log_level(log_level);
+  return 0;
+}
+
 static dtls_handler_t cb = {
   .write = send_to_peer,
   .read  = read_from_peer,
   .get_user_parameters = get_user_parameters,
-  .event = NULL,
+  .event = handle_event,
 #ifdef DTLS_PSK
   .get_psk_info = get_psk_info,
 #endif /* DTLS_PSK */
@@ -441,7 +477,7 @@ static dtls_handler_t cb = {
  * and initiated a new handshake request by sending a ClientHello.
  * Below command tests this feature.
  */
-#define DTLS_CLIENT_CMD_REHANDSHAKE "client:rehandshake"
+#define DTLS_CLIENT_CMD_CONNECT "client:connect"
 
 #define DTLS_CLIENT_CMD_EXIT "client:exit"
 
@@ -674,22 +710,9 @@ main(int argc, char **argv) {
       } else if (strstr(buf, DTLS_CLIENT_CMD_EXIT) == buf) {
         printf("client: exit\n");
         break;
-      } else if (strstr(buf, DTLS_CLIENT_CMD_REHANDSHAKE) == buf) {
-        printf("client: rehandshake connection\n");
-        if (orig_dtls_context == NULL) {
-          /* Cache the current context. We cannot free the current context as it will notify
-           * the Server to close the connection (which we do not want).
-           */
-          orig_dtls_context = dtls_context;
-          /* Now, Create a new context and attempt to initiate a handshake. */
-          dtls_context = dtls_new_context(&fd);
-          if (!dtls_context) {
-            dtls_emerg("cannot create context\n");
-            exit(-1);
-          }
-          dtls_set_handler(dtls_context, &cb);
-          dtls_connect(dtls_context, &dst);
-        }
+      } else if (strstr(buf, DTLS_CLIENT_CMD_CONNECT) == buf) {
+        printf("client: connect\n");
+        dtls_connect(dtls_context, &dst);
       } else {
         try_send(dtls_context, &dst, len, buf);
       }
@@ -698,6 +721,5 @@ main(int argc, char **argv) {
   }
 
   dtls_free_context(dtls_context);
-  dtls_free_context(orig_dtls_context);
   exit(0);
 }
