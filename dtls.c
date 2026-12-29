@@ -403,6 +403,58 @@ dtls_add_peer(dtls_context_t *ctx, dtls_peer_t *peer) {
   return 0;
 }
 
+static int
+dtls_add_pending_peer(dtls_context_t *ctx, dtls_peer_t *peer, clock_time_t time) {
+  dtls_peer_t *p;
+  dtls_tick_t now;
+
+  // stop other retransmissions of flight
+  dtls_stop_retransmission(ctx, peer);
+  dtls_ticks(&now);
+  peer->timeout = now + time;
+  if (!peer->timeout) ++peer->timeout;
+
+  p = ctx->pending_peers;
+  /* comparison considering 32bit overflow */
+  while(p && DTLS_IS_BEFORE_TIME(p->timeout, peer->timeout)) {
+    assert(p != peer);
+    if (p == peer)
+      return 0;
+    p = p->next_pending;
+  }
+
+  if (p)
+    LL_PREPEND_ELEM2(ctx->pending_peers, p, peer, next_pending);
+  else
+    LL_APPEND2(ctx->pending_peers, peer, next_pending);
+
+  return 1;
+}
+
+static int
+dtls_remove_pending_peer(dtls_context_t *ctx, dtls_peer_t *peer) {
+  if (peer->timeout) {
+    if (ctx->pending_peers == peer) {
+      ctx->pending_peers = peer->next_pending;
+    } else {
+      dtls_peer_t *pending;
+      LL_FOREACH2(ctx->pending_peers, pending, next_pending) {
+        if (pending->next_pending == peer) {
+          pending->next_pending = peer->next_pending;
+          break;
+        }
+      }
+      if (!pending) {
+        return 0;
+      }
+    }
+    peer->timeout = 0;
+    peer->next_pending = NULL;
+    return 1;
+  }
+  return 0;
+}
+
 int
 dtls_writev(struct dtls_context_t *ctx,
 	    session_t *dst, uint8 *buf_array[],
@@ -2147,7 +2199,8 @@ dtls_send_multi(dtls_context_t *ctx, dtls_peer_t *peer,
     overall_len += buf_len_array[i];
   }
 
-  if (type == DTLS_CT_HANDSHAKE || type == DTLS_CT_CHANGE_CIPHER_SPEC) {
+  if (!peer->timeout &&
+      (type == DTLS_CT_HANDSHAKE || type == DTLS_CT_CHANGE_CIPHER_SPEC)) {
     /* copy messages of handshake into retransmit buffer */
     netq_t *n = netq_node_new(overall_len);
     if (n) {
@@ -2169,6 +2222,7 @@ dtls_send_multi(dtls_context_t *ctx, dtls_peer_t *peer,
       if (!netq_insert_node(&ctx->sendqueue, n)) {
         dtls_warn("cannot add packet to retransmit buffer\n");
         netq_node_free(n);
+        n = NULL;
 #ifdef WITH_CONTIKI
       } else {
         /* must set timer within the context of the retransmit process */
@@ -2181,6 +2235,9 @@ dtls_send_multi(dtls_context_t *ctx, dtls_peer_t *peer,
       }
     } else {
       dtls_warn("retransmit buffer full\n");
+    }
+    if (!n) {
+      dtls_add_pending_peer(ctx, peer, 2 * CLOCK_SECOND);
     }
   }
 
@@ -2216,53 +2273,20 @@ static int
 dtls_send_alert(dtls_context_t *ctx, dtls_peer_t *peer, dtls_alert_level_t level,
 		dtls_alert_t description) {
   uint8_t msg[] = { level, description };
-  netq_t *n = NULL;
 
-  dtls_send(ctx, peer, DTLS_CT_ALERT, msg, sizeof(msg));
-
-  if (description == DTLS_ALERT_CLOSE_NOTIFY && level == DTLS_ALERT_LEVEL_WARNING) {
-    /* copy close alert in retransmit buffer to emulate timeout */
-    /* not resent, therefore don't copy the complete record */
-    n = netq_node_new(2);
-    if (n) {
-      dtls_tick_t now;
-      dtls_ticks(&now);
-      n->t = now + 2 * CLOCK_SECOND;
-      n->retransmit_cnt = 0;
-      n->timeout = 2 * CLOCK_SECOND;
-      n->peer = peer;
-      n->epoch = peer->security_params[0]->epoch;
-      n->type = DTLS_CT_ALERT;
-      n->length = 2;
-      n->data[0] = level;
-      n->data[1] = description;
-      n->job = TIMEOUT;
-
-      if (!netq_insert_node(&ctx->sendqueue, n)) {
-        dtls_warn("cannot add alert to retransmit buffer\n");
-        netq_node_free(n);
-        n = NULL;
-#ifdef WITH_CONTIKI
-      } else {
-        /* must set timer within the context of the retransmit process */
-        PROCESS_CONTEXT_BEGIN(&dtls_retransmit_process);
-        etimer_set(&ctx->retransmit_timer, n->timeout);
-        PROCESS_CONTEXT_END(&dtls_retransmit_process);
-#else /* WITH_CONTIKI */
-        dtls_debug("alert copied to retransmit buffer\n");
-#endif /* WITH_CONTIKI */
-      }
-    } else {
-      dtls_warn("cannot add alert, retransmit buffer full\n");
+  int res = dtls_send(ctx, peer, DTLS_CT_ALERT, msg, sizeof(msg));
+  if (0 < res && description == DTLS_ALERT_CLOSE_NOTIFY && level == DTLS_ALERT_LEVEL_WARNING) {
+    peer->state = DTLS_STATE_CLOSING;
+    dtls_add_pending_peer(ctx, peer, 2 * CLOCK_SECOND);
+    res = 1;
+  } else {
+    peer->state = DTLS_STATE_CLOSED;
+    handle_alert(ctx, peer, NULL, msg, sizeof(msg));
+    if (0 < res) {
+      res = 0;
     }
   }
-  if (n) {
-    return 1;
-  } else {
-    /* timeout not registered */
-    handle_alert(ctx, peer, NULL, msg, sizeof(msg));
-    return 0;
-  }
+  return res;
 }
 
 int
@@ -2273,10 +2297,13 @@ dtls_close(dtls_context_t *ctx, const session_t *remote) {
   peer = dtls_get_peer(ctx, remote);
 
   if (peer) {
-    /* indicate tear down */
-    peer->state = DTLS_STATE_CLOSING;
-    res = dtls_send_alert(ctx, peer, DTLS_ALERT_LEVEL_WARNING,
-                          DTLS_ALERT_CLOSE_NOTIFY);
+    if ((peer->state != DTLS_STATE_CLOSED) &&
+        (peer->state != DTLS_STATE_CLOSING)) {
+      res = dtls_send_alert(ctx, peer, DTLS_ALERT_LEVEL_WARNING,
+                            DTLS_ALERT_CLOSE_NOTIFY);
+    } else {
+      res = 1;
+    }
   }
   return res;
 }
@@ -4611,18 +4638,8 @@ handle_alert(dtls_context_t *ctx, dtls_peer_t *peer,
 
   (void)CALL(ctx, event, &peer->session,
 	     (dtls_alert_level_t)data[0], (unsigned short)data[1]);
-  if (close_notify) {
-    /* If state is DTLS_STATE_CLOSING, we have already sent a
-     * close_notify so, do not send that again. */
-    if (peer->state != DTLS_STATE_CLOSING) {
-      uint8_t msg[] = { DTLS_ALERT_LEVEL_WARNING, DTLS_ALERT_CLOSE_NOTIFY };
-      peer->state = DTLS_STATE_CLOSING;
-      dtls_send(ctx, peer, DTLS_CT_ALERT, msg, sizeof(msg));
-    } else
-      peer->state = DTLS_STATE_CLOSED;
-  }
 
-  dtls_destroy_peer(ctx, peer, 0);
+  dtls_destroy_peer(ctx, peer, close_notify ? DTLS_DESTROY_CLOSE : 0);
 
   return 1;
 }
@@ -5103,11 +5120,13 @@ dtls_stop_retransmission(dtls_context_t *context, dtls_peer_t *peer) {
     } else
       node = netq_next(node);
   }
+  dtls_remove_pending_peer(context, peer);
 }
 
 void
 dtls_check_retransmit(dtls_context_t *context, clock_time_t *next) {
   dtls_tick_t now;
+  dtls_peer_t *pending;
   netq_t *node = netq_head(&context->sendqueue);
 
   dtls_ticks(&now);
@@ -5117,9 +5136,29 @@ dtls_check_retransmit(dtls_context_t *context, clock_time_t *next) {
     dtls_retransmit(context, node);
     node = netq_head(&context->sendqueue);
   }
+  pending = context->pending_peers;
+  while (pending && DTLS_IS_BEFORE_TIME(pending->timeout, now)) {
+    uint8_t msg[] = { DTLS_ALERT_LEVEL_FATAL, DTLS_ALERT_HANDSHAKE_FAILURE };
+    if (pending->state == DTLS_STATE_CLOSING) {
+      msg[0] = DTLS_ALERT_LEVEL_WARNING;
+      msg[1] = DTLS_ALERT_CLOSE_NOTIFY;
+    }
+    handle_alert(context, pending, NULL, msg, sizeof(msg));
+    pending = context->pending_peers;
+  }
 
   if (next) {
-    *next = node ? node->t : 0;
+    node = netq_head(&context->sendqueue);
+    if (node && pending && DTLS_IS_BEFORE_TIME(node->t, pending->timeout)) {
+      pending = NULL;
+    }
+    if (pending) {
+      *next = pending->timeout;
+    } else if (node) {
+      *next = node->t;
+    } else {
+      *next = 0;
+    }
   }
 }
 

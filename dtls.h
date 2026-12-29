@@ -229,6 +229,7 @@ typedef struct dtls_context_t {
   clock_time_t cookie_secret_age; /**< the time the secret has been generated */
 
   dtls_peer_t *peers;		/**< peer hash map */
+  dtls_peer_t *pending_peers;		/**< peer hash map */
 #ifdef WITH_CONTIKI
   struct etimer retransmit_timer; /**< fires when the next packet must be sent */
 #endif /* WITH_CONTIKI */
@@ -288,7 +289,8 @@ int dtls_connect_peer(dtls_context_t *ctx, dtls_peer_t *peer);
 
 /**
  * Closes the DTLS connection associated with @p remote. This function
- * returns zero on success, and a value less than zero on error.
+ * returns less than zero in case of an error, @c 0, if the peer was destroyed,
+ * @c 1 if the peer is kept for the "Close Notify" response.
  */
 int dtls_close(dtls_context_t *ctx, const session_t *remote);
 

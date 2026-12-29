@@ -25,6 +25,7 @@
 
 #include <sys/types.h>
 
+#include "dtls_time.h"
 #include "tinydtls.h"
 #include "global.h"
 #include "session.h"
@@ -52,6 +53,8 @@ typedef struct dtls_peer_t {
 
   dtls_peer_type role;       /**< denotes if this host is DTLS_CLIENT or DTLS_SERVER */
   dtls_state_t state;        /**< DTLS engine state */
+  clock_time_t timeout;
+  struct dtls_peer_t *next_pending;
 
   dtls_security_parameters_t *security_params[2];
   dtls_handshake_parameters_t *handshake_params;
