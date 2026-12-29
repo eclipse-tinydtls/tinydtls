@@ -2212,7 +2212,6 @@ dtls_send_multi(dtls_context_t *ctx, dtls_peer_t *peer,
       n->peer = peer;
       n->epoch = (security) ? security->epoch : 0;
       n->type = type;
-      n->job = RESEND;
       n->length = 0;
       for (i = 0; i < buf_array_len; i++) {
         memcpy(n->data + n->length, buf_array[i], buf_len_array[i]);
@@ -5052,15 +5051,6 @@ dtls_retransmit(dtls_context_t *context, netq_t *node) {
       size_t length = node->length;
       dtls_tick_t now;
       dtls_security_parameters_t *security = dtls_security_params_epoch(node->peer, node->epoch);
-
-      if (node->job == TIMEOUT) {
-        if (node->type == DTLS_CT_ALERT) {
-          dtls_debug("** alert times out\n");
-          handle_alert(context, node->peer, NULL, data, length);
-        }
-        netq_node_free(node);
-        return;
-      }
 
 #ifdef DTLS_CONSTRAINED_STACK
       dtls_mutex_lock(&static_mutex);
