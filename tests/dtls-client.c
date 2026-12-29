@@ -246,6 +246,8 @@ static void
 handle_stdin(size_t *len, char *buf, size_t buf_len) {
   if (fgets(buf + *len, buf_len - *len, stdin))
     *len += strlen(buf + *len);
+  else
+   quit = 1;
 }
 
 static int
