@@ -159,7 +159,10 @@ dtls_fls(unsigned int i) {
 }
 #endif /* HAVE_FLS */
 
-#undef uthash_fatal
-#define uthash_fatal(msg) return(-1) /* fatal error in uthash */
+#undef HASH_NONFATAL_OOM
+#define HASH_NONFATAL_OOM 1
+
+#undef uthash_nonfatal_oom
+#define uthash_nonfatal_oom(elt) return(-1)
 
 #endif /* _DTLS_GLOBAL_H_ */
